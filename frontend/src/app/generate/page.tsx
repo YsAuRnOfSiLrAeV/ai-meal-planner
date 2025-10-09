@@ -19,12 +19,14 @@ type Nutrition = {
 };
 
 type IngredientCountable = {
+  type?: "COUNTABLE";
   name: string;
   quantity?: number | null;
   nutritionPerUnit?: Nutrition | null;
 };
 
 type IngredientUncountable = {
+  type?: "UNCOUNTABLE";
   name: string;
   mass_g?: number | null;
   nutritionPer100g?: Nutrition | null;
@@ -40,7 +42,7 @@ type Meal = {
 };
 
 type DietDay = {
-  dayOfWeek: number;
+  dayNumber: number;
   meals: Meal[];
   nutrition?: Nutrition;
 };
@@ -61,7 +63,7 @@ function Generate() {
   const [preparationStyle, setPreparationStyle] = useState("QUICK")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [plan, setPlan] = useState<any | null>(null)
+  const [plan, setPlan] = useState<DietPlan | null>(null)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -98,6 +100,102 @@ function Generate() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleDownloadExcel = async () => {
+    if (!plan) return;
+    const XLSX = await import("xlsx");
+
+    const rows: Array<Record<string, any>> = [];
+    for (const day of plan.days) {
+      for (const meal of day.meals) {
+        for (const ing of meal.ingredients) {
+          const isCountable = "quantity" in ing;
+          const amount = isCountable
+            ? `${ing.quantity ?? ""} pcs`
+            : `${(ing as any).mass_g ?? ""} g`;
+
+          const nut =
+            (isCountable ? (ing as any).nutritionPerUnit : (ing as any).nutritionPer100g) ?? {};
+
+          rows.push({
+            Day: day.dayNumber,
+            Meal: meal.mealNumber,
+            "Meal name": meal.name,
+            Ingredient: ing.name,
+            Amount: amount,
+            Calories: nut.calories ?? "",
+            Proteins_g: nut.proteins_g ?? "",
+            Fats_g: nut.fats_g ?? "",
+            Carbs_g: nut.carbohydrates_g ?? "",
+          });
+        }
+      }
+    }
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Plan");
+    XLSX.writeFile(workbook, "DietPlan.xlsx");
+  }
+
+  const handleDownloadPDF = async () => {
+    if (!plan) return;
+    const { jsPDF } = await import("jspdf");
+
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    let y = 40;
+
+    const addLine = (text: string, indent = 0) => {
+      const maxWidth = pageWidth - 40 - indent;
+      const lines = doc.splitTextToSize(text, maxWidth);
+      for (const line of lines) {
+        if (y > pageHeight - 40) {
+          doc.addPage();
+          y = 40;
+        }
+        doc.text(line, 20 + indent, y);
+        y += 16;
+      }
+    }
+
+    doc.setFontSize(16);
+    addLine(`Diet plan (${plan.aim}, ${plan.preparationStyle})`);
+    doc.setFontSize(11);
+    y += 8;
+
+    for (const day of plan.days) {
+      addLine(`Day ${day.dayNumber}`, 0);
+      for (const meal of day.meals) {
+        addLine(`• Meal ${meal.mealNumber}: ${meal.name}`, 12);
+        for (const ing of meal.ingredients) {
+          const isCountable = "quantity" in ing;
+          const amount = isCountable
+            ? `${ing.quantity ?? ""} pcs`
+            : `${(ing as any).mass_g ?? ""} g`;
+          addLine(`- ${ing.name} — ${amount}`, 24);
+        }
+        y += 4;
+      }
+      y += 8;
+    }
+
+    doc.save("DietPlan.pdf");
+  }
+
+  const handleDownloadJSON = async () => {
+    if (!plan) return;
+    const json = JSON.stringify(plan, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `DietPlan_${plan.aim ?? "Plan"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -152,10 +250,33 @@ function Generate() {
               {loading ? "Generating..." : "Generate"}
             </button>
             {error && <p className="text-red-600 text-sm">{error}</p>}
+            {loading && (
+              <p className="text-gray-600">Please stay on this page and wait for the generation to finish</p>
+            )}
           </div>
           {plan && (
-            <div className="lg:col-span-2 mt-4 w-full overflow-x-auto">
-              <pre className="text-xs bg-[#F3F4F6] p-3 rounded-md">{JSON.stringify(plan, null, 2)}</pre>
+            <div className="mt-2 lg:col-span-2 flex flex-col items-center gap-3">
+              <button
+                type="button"
+                onClick={handleDownloadPDF}
+                className="w-full lg:w-1/2 inline-flex justify-center items-center px-6 py-3 rounded-md bg-[#111827] text-white font-semibold shadow-sm hover:bg-black/80 transition"
+              >
+                Download PDF
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadExcel}
+                className="w-full lg:w-1/2 inline-flex justify-center items-center px-6 py-3 rounded-md bg-[#065f46] text-white font-semibold shadow-sm hover:bg-[#0b815f] transition"
+              >
+                Download Excel
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadJSON}
+                className="w-full lg:w-1/2 inline-flex justify-center items-center px-6 py-3 rounded-md bg-[#816d0b] text-white font-semibold shadow-sm hover:bg-[#c1af13] transition"
+              >
+                Download JSON
+              </button>
             </div>
           )}
         </form>
