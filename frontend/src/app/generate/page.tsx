@@ -1,0 +1,167 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+"use client"
+import { useState } from "react"
+
+type Vitamins = Record<string, number>;
+type Nutrition = {
+  calories?: number;
+  proteins_g?: number;
+  fats_g?: number;
+  carbohydrates_g?: number;
+  fiber_g?: number;
+  calcium_mg?: number;
+  iron_mg?: number;
+  magnesium_mg?: number;
+  potassium_mg?: number;
+  zinc_mg?: number;
+  phosphorus_mg?: number;
+  vitamins?: Vitamins;
+};
+
+type IngredientCountable = {
+  name: string;
+  quantity?: number | null;
+  nutritionPerUnit?: Nutrition | null;
+};
+
+type IngredientUncountable = {
+  name: string;
+  mass_g?: number | null;
+  nutritionPer100g?: Nutrition | null;
+};
+
+type Ingredient = IngredientCountable | IngredientUncountable;
+
+type Meal = {
+  mealNumber: number;
+  name: string;
+  ingredients: Ingredient[];
+  nutrition?: Nutrition;
+};
+
+type DietDay = {
+  dayOfWeek: number;
+  meals: Meal[];
+  nutrition?: Nutrition;
+};
+
+type DietPlan = {
+  aim: string;
+  preparationStyle: string;
+  days: DietDay[];
+  nutrition?: Nutrition;
+};
+
+function Generate() {
+  const [gender, setGender] = useState("MALE")
+  const [bodyMass, setBodyMass] = useState("")
+  const [leanBodyMass, setLeanBodyMass] = useState("")
+  const [allergies, setAllergies] = useState("")
+  const [aim, setAim] = useState("HYPERTROPHY")
+  const [preparationStyle, setPreparationStyle] = useState("QUICK")
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [plan, setPlan] = useState<any | null>(null)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setLoading(true)
+    setPlan(null)
+    const payload = {
+      gender,
+      bodyMass: bodyMass === "" ? null : Number(bodyMass),
+      leanBodyMass: leanBodyMass === "" ? null : Number(leanBodyMass),
+      allergies,
+      aim,
+      preparationStyle
+    }
+    try {
+      const res = await fetch(process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8085/api/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      })
+      if (!res.ok) {
+        const text = await res.text();
+        let msg = `Request failed: ${res.status}`;
+        try {
+          const err = JSON.parse(text);
+          if (err?.message) msg = err.message;
+        } catch {}
+        throw new Error(msg);
+      }
+      const data = await res.json()
+      setPlan(data)
+    } catch (err: any) {
+      setError(err.message || "Unknown error")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <section className="w-full py-15 md:py-20 px-4 sm:px-6 xl:px-40">
+      <div className="max-w-5xl mx-auto">
+        <h1 className="text-3xl md:text-4xl font-extrabold text-[#1F2A37]">Parameters for plan generation</h1>
+        <p className="mt-3 text-[#4B5563]">Fill in the fields below and proceed to generate.</p>
+
+        <form onSubmit={handleSubmit} className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="flex flex-col">
+            <label htmlFor="gender" className="mb-2 text-sm font-medium text-[#1F2A37]">Gender</label>
+            <select id="gender" name="gender" value={gender} onChange={(e) => setGender(e.target.value)} className="rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-[#1F2A37] focus:outline-none focus:ring-2 focus:ring-[#3A6EA5]">
+              <option value="MALE">male</option>
+              <option value="FEMALE">female</option>
+            </select>
+          </div>
+
+          <div className="flex flex-col">
+            <label htmlFor="bodyMass" className="mb-2 text-sm font-medium text-[#1F2A37]">Body mass (kg)</label>
+            <input id="bodyMass" name="bodyMass" type="number" step="0.1" min="0" placeholder="70" value={bodyMass} onChange={(e) => setBodyMass(e.target.value)} className="rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-[#1F2A37] focus:outline-none focus:ring-2 focus:ring-[#3A6EA5]" />
+          </div>
+
+          <div className="flex flex-col">
+            <label htmlFor="leanBodyMass" className="mb-2 text-sm font-medium text-[#1F2A37]">Lean body mass (kg)</label>
+            <input id="leanBodyMass" name="leanBodyMass" type="number" step="0.1" min="0" placeholder="58" value={leanBodyMass} onChange={(e) => setLeanBodyMass(e.target.value)} className="rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-[#1F2A37] focus:outline-none focus:ring-2 focus:ring-[#3A6EA5]" />
+          </div>
+
+          <div className="flex flex-col">
+            <label htmlFor="allergies" className="mb-2 text-sm font-medium text-[#1F2A37]">Allergies</label>
+            <input id="allergies" name="allergies" type="text" placeholder="e.g. peanuts, gluten" value={allergies} onChange={(e) => setAllergies(e.target.value)} className="rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-[#1F2A37] focus:outline-none focus:ring-2 focus:ring-[#3A6EA5]" />
+          </div>
+
+          <div className="flex flex-col">
+            <label htmlFor="aim" className="mb-2 text-sm font-medium text-[#1F2A37]">Aim</label>
+            <select id="aim" name="aim" value={aim} onChange={(e) => setAim(e.target.value)} className="rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-[#1F2A37] focus:outline-none focus:ring-2 focus:ring-[#3A6EA5]">
+              <option value="HYPERTROPHY">hypertrophy</option>
+              <option value="STRENGTH">strength</option>
+              <option value="RECOVERY">recovery</option>
+            </select>
+          </div>
+
+        <div className="flex flex-col">
+          <label htmlFor="preparationStyle" className="mb-2 text-sm font-medium text-[#1F2A37]">Preparation style</label>
+          <select id="preparationStyle" name="preparationStyle" value={preparationStyle} onChange={(e) => setPreparationStyle(e.target.value)} className="rounded-md border border-[#E5E7EB] bg-white px-3 py-2 text-[#1F2A37] focus:outline-none focus:ring-2 focus:ring-[#3A6EA5]">
+            <option value="QUICK">quick (≤ 25 min)</option>
+            <option value="ELABORATE">elaborate (30-90 min)</option>
+          </select>
+        </div>
+
+          <div className="mt-2 lg:col-span-2 flex flex-col items-center gap-3">
+            <button disabled={loading} type="submit" className="w-full lg:w-1/2 inline-flex justify-center items-center px-6 py-3 rounded-md bg-[#3A6EA5] text-white font-semibold shadow-sm hover:bg-[#5188c3] transition disabled:opacity-60">
+              {loading ? "Generating..." : "Generate"}
+            </button>
+            {error && <p className="text-red-600 text-sm">{error}</p>}
+          </div>
+          {plan && (
+            <div className="lg:col-span-2 mt-4 w-full overflow-x-auto">
+              <pre className="text-xs bg-[#F3F4F6] p-3 rounded-md">{JSON.stringify(plan, null, 2)}</pre>
+            </div>
+          )}
+        </form>
+      </div>
+    </section>
+  )
+}
+
+export default Generate
